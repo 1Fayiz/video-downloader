@@ -30,8 +30,9 @@ function downloadButton(m, label) {
   b.onclick = async () => {
     b.disabled = true;
     const r = await chrome.runtime.sendMessage({ type: 'start', item: m, tabId: tab.id });
-    b.textContent = r.ok ? '✓ Started' : r.error;
+    b.textContent = r.ok ? '✓ Downloading' : r.error;
     b.title = r.ok ? '' : r.error;
+    if (r.ok) document.querySelector('#jobs')?.scrollIntoView({ behavior: 'smooth' });
   };
   return b;
 }
@@ -74,7 +75,7 @@ if (best) {
   frame.append(save);
   $('h2', hero).textContent = tab.title || 'Untitled video';
   $('.meta', hero).prepend(chip(best));
-  if (best.size) {
+  if (best.size && best.kind === 'file') {
     const size = el('<span class="chip plain"></span>');
     size.textContent = mb(best.size);
     $('.meta', hero).insertBefore(size, $('.host', hero));
@@ -93,7 +94,7 @@ if (rest.length) {
     const pin = el('<div class="pin"><div class="size"></div><div class="muted host"></div><div class="actions"></div></div>');
     pin.style.setProperty('--i', i);
     pin.prepend(chip(m));
-    $('.size', pin).textContent = mb(m.size) || KIND[m.kind];
+    $('.size', pin).textContent = (m.kind === 'file' && mb(m.size)) || KIND[m.kind];
     $('.host', pin).textContent = host(m.url);
     $('.host', pin).title = m.url;
     $('.actions', pin).append(downloadButton(m, 'Save'));
@@ -102,3 +103,89 @@ if (rest.length) {
   });
   $('#main').append(grid);
 }
+
+// ---- Downloads: they run in the background; this shows them and updates live. ----
+const FINAL = ['done', 'error', 'stopped'];
+const LABEL = { starting: 'Starting…', downloading: 'Downloading', converting: 'Converting to MP4…', saving: 'Saving…' };
+const cards = new Map(); // job id -> card element
+const jobsBox = $('#jobs');
+
+function jobCard(j) {
+  const c = el(`<article class="job">
+      <div class="thumb"></div>
+      <div class="info">
+        <p class="name"></p>
+        <div class="row"><div class="bar"><div class="fill"></div><span><b class="pct"></b><b class="speed"></b></span></div></div>
+        <p class="msg" hidden></p>
+      </div>
+    </article>`);
+  if (j.thumb) {
+    const img = el('<img alt="" referrerpolicy="no-referrer">');
+    img.onload = () => $('.thumb', c).classList.add('has-img');
+    img.onerror = () => img.remove();
+    img.src = j.thumb;
+    $('.thumb', c).append(img);
+  }
+  $('.name', c).textContent = j.name + '.mp4';
+  $('.name', c).title = j.name;
+  return c;
+}
+
+function paint(c, j) {
+  const pct = Math.max(0, Math.min(100, Math.floor(j.percent || 0)));
+  $('.fill', c).style.width = (FINAL.includes(j.state) && j.state !== 'done' ? 0 : pct) + '%';
+  $('.pct', c).textContent = j.state === 'done' ? '100%' : FINAL.includes(j.state) ? '' : (j.state === 'downloading' ? pct + '%' : LABEL[j.state] || '');
+  $('.speed', c).textContent = j.state === 'downloading' ? [j.speed, j.eta && j.eta + ' left'].filter(Boolean).join(' · ') : '';
+  const row = $('.row', c);
+  row.querySelectorAll('button').forEach((b) => b.remove());
+  const msg = $('.msg', c);
+  msg.hidden = !FINAL.includes(j.state);
+  msg.className = 'msg ' + (j.state === 'done' ? 'ok' : j.state === 'error' ? 'err' : 'muted');
+  msg.textContent = j.state === 'done' ? '✓ Saved to Downloads' : j.state === 'error' ? j.error : 'Stopped';
+  if (!FINAL.includes(j.state)) {
+    const stop = el('<button class="stop">Stop</button>');
+    stop.onclick = () => { stop.disabled = true; chrome.runtime.sendMessage({ type: 'stop', id: j.id }); };
+    row.append(stop);
+  } else if (j.state === 'done' && (j.downloadId != null || j.path)) {
+    const show = el('<button>Show in folder</button>');
+    show.onclick = () => chrome.runtime.sendMessage({ type: 'reveal', id: j.id });
+    row.append(show);
+  }
+}
+
+function renderJobs(jobs) {
+  const list = Object.values(jobs || {}).sort((a, b) => b.started - a.started);
+  if (!list.length) { jobsBox.replaceChildren(); cards.clear(); return; }
+  let head = $('.jobs-head', jobsBox);
+  if (!head) {
+    head = el('<div class="jobs-head"><span>Downloads</span><button>Clear finished</button></div>');
+    $('button', head).onclick = () => chrome.runtime.sendMessage({ type: 'clear' });
+    jobsBox.prepend(head);
+  }
+  $('button', head).hidden = !list.some((j) => FINAL.includes(j.state));
+  for (const [id, c] of cards) if (!jobs[id]) { c.remove(); cards.delete(id); }
+  for (const j of list) {
+    let c = cards.get(String(j.id));
+    if (!c) { c = jobCard(j); cards.set(String(j.id), c); }
+    paint(c, j);
+    jobsBox.append(c); // keeps newest-first order
+  }
+  $('#empty').hidden = true; // with downloads showing, the empty-state picture is just noise
+}
+
+// Plain MP4 files are saved by Chrome itself: read their progress from chrome.downloads.
+let current = {};
+async function pollChrome() {
+  for (const j of Object.values(current)) {
+    if (j.via !== 'chrome' || FINAL.includes(j.state) || j.downloadId == null) continue;
+    const [d] = await chrome.downloads.search({ id: j.downloadId });
+    if (!d) continue;
+    const c = cards.get(String(j.id));
+    if (c && d.totalBytes > 0) paint(c, { ...j, state: 'downloading', percent: (d.bytesReceived / d.totalBytes) * 100, speed: mb(d.bytesReceived) + ' of ' + mb(d.totalBytes) });
+  }
+}
+
+current = (await chrome.storage.session.get('jobs')).jobs || {};
+renderJobs(current);
+chrome.storage.session.onChanged.addListener((ch) => { if (ch.jobs) renderJobs((current = ch.jobs.newValue || {})); });
+setInterval(pollChrome, 500);

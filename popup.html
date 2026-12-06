@@ -34,6 +34,26 @@
   .board i:nth-child(3) { height: 55%; background: var(--mint); }
   .empty h2 { font-size: 16px; margin: 0 0 4px; }
   .empty p { margin: 0; font-size: 13px; }
+  /* downloads in progress: run in the background, shown here */
+  #jobs { display: grid; gap: 8px; margin-bottom: 12px; }
+  #jobs:empty { display: none; }
+  .jobs-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; margin: 2px 4px 0; }
+  .jobs-head button { padding: 6px 10px; font-size: 12px; }
+  .job { display: grid; grid-template-columns: 72px 1fr; gap: 10px; background: var(--card); border-radius: 16px; padding: 10px; box-shadow: var(--shadow); animation: pop .3s cubic-bezier(.2,.8,.2,1) both; }
+  .job .thumb { width: 72px; height: 48px; border-radius: 10px; align-self: start; }
+  .job .thumb::after { width: 24px; height: 24px; background-size: 12px; }
+  .job .info { min-width: 0; }
+  .job .name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 6px; }
+  .job .row { display: flex; align-items: center; gap: 8px; }
+  .job .bar { position: relative; flex: 1; height: 22px; border-radius: 999px; background: var(--sunk); overflow: hidden; }
+  .job .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--rose); border-radius: inherit; transition: width .3s ease-out; }
+  .job .bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .job .bar .pct { color: var(--text); mix-blend-mode: normal; }
+  .job button { padding: 6px 12px; font-size: 12px; flex: none; }
+  .job button.stop { background: var(--rose); color: #fff; }
+  .job .msg { font-size: 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
+  .job .msg.ok { color: var(--ok); font-weight: 600; }
+  .job .msg.err { color: var(--err); font-weight: 600; }
   footer { text-align: center; font-size: 11px; padding: 0 0 12px; }
 </style>
 <header>
@@ -42,11 +62,12 @@
   <span id="count" class="chip plain" hidden></span>
 </header>
 <main id="main">
+  <div id="jobs" aria-live="polite"></div>
   <div id="empty" class="empty" hidden>
     <div class="board" aria-hidden="true"><i></i><i></i><i></i></div>
     <h2>No videos yet</h2>
     <p class="muted">Press play on the video, then open this again. Or use the Download button on the video itself.</p>
   </div>
 </main>
-<footer class="muted">Everything saves as MP4</footer>
+<footer class="muted">Downloads keep going after you close this. Saved to your Downloads folder.</footer>
 <script src="popup.js" type="module"></script>

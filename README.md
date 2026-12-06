@@ -50,7 +50,7 @@ If you move this folder later, run `install.py` again, because it saves the fold
 
 - **On a video:** click the red **⬇ Download** button in the video's top-right corner.
 - **From the toolbar:** click the Video Grabber icon. You'll see the videos the current tab has loaded. Click **Download** next to the one you want.
-- A download tab opens and shows progress. With the helper installed, the file goes to your `Downloads` folder as MP4 and you can open its folder from the tab. Closing the tab cancels the download.
+- The download runs in the background and shows in the popup under **Downloads**, with a progress bar, speed, time left and a **Stop** button. It keeps going after you close the popup. When it's done, the MP4 is in your `Downloads` folder; click **Show in folder** to open it.
 - For a stream the extension can't save by itself, the popup can copy a yt-dlp command for you to paste into a terminal.
 
 Tip: most videos show up as soon as the page loads, but some players only load their stream after you press play. If the list is empty, start playing the video, then open the popup again.
@@ -60,7 +60,7 @@ More details:
 - The number on the toolbar icon is how many videos the current tab has loaded.
 - The list is per tab and is cleared when the page reloads or you navigate away.
 - Videos found before you press play are listed too: Mux streams (from the player's thumbnail) as **Stream**, and embedded Vimeo, Loom, YouTube, Wistia and Bunny players as **Player**. A Player needs the MP4 helper, or use **Copy yt-dlp**.
-- Plain `.mp4` files are saved straight to `Downloads` by Chrome. Everything else (other file types, HLS and DASH streams) goes through the download tab, which converts it to MP4.
+- Plain `.mp4` files are saved straight to `Downloads` by Chrome. HLS streams are downloaded and joined into an MP4 by the extension itself. With the helper installed, everything else goes through yt-dlp and is converted to MP4.
 
 ## Troubleshooting
 
@@ -83,7 +83,8 @@ More details:
 | `storage` | Keep each tab's video list while the browser session lasts |
 | `clipboardWrite` | Copy the yt-dlp command from the popup |
 | `nativeMessaging` | Talk to the MP4 helper |
-| `declarativeNetRequestWithHostAccess` | Send the video site as Referer/Origin on the download tab's requests, as the site's own player does. Many video CDNs refuse requests without them. |
+| `offscreen` | A hidden page that joins HLS segments into one MP4 while you browse |
+| `declarativeNetRequestWithHostAccess` | Send the video site as Referer/Origin on the extension's download requests, as the site's own player does. Many video CDNs refuse requests without them. |
 
 The extension sends nothing to any server of its own. Only this extension's ID can start the helper, and the helper only downloads `http`/`https` URLs.
 
@@ -109,9 +110,9 @@ python -m unittest helper/test_host.py
 |------|--------------|
 | `manifest.json` | Extension manifest (Manifest V3) |
 | `content.js` | Adds the button on videos |
-| `background.js` | Watches network requests for videos and opens download tabs |
+| `background.js` | Watches network requests for videos and runs the downloads |
 | `popup.html`, `popup.js` | The toolbar popup with the video list |
-| `download.html`, `download.js` | The download tab |
+| `offscreen.html`, `offscreen.js` | Hidden page that downloads HLS streams and joins them into an MP4 |
 | `classify.js`, `hls.js` | Find video URLs and read HLS playlists |
 | `vendor/mux.min.js` | [mux.js](https://github.com/videojs/mux.js), turns HLS segments into MP4 in the browser |
 | `helper/host.py` | The native helper that runs yt-dlp |
