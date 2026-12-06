@@ -1,0 +1,5 @@
+# Written by helper/install.py with this machine's paths
+helper/host.bat
+helper/com.videograbber.helper.json
+node_modules/
+__pycache__/

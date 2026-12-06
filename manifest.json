@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Video Grabber",
+  "version": "1.2",
+  "description": "Download videos from any site as MP4: a button on every video, plus a list of everything the page loads.",
+  "permissions": [
+    "webRequest",
+    "downloads",
+    "storage",
+    "clipboardWrite",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7D2tPTihds7Xj8rDw0qO6/BwANTH7oczLaAXs5r80JylUXssHlXVSjEXAFOOyOaWy4HjTjqzuMZdUNsHezzpbgG72Xb7cEkNsJ4AR7FvvzWnv0E3+FaqDjsCyeHE+20bEdg9HK7r8tYQ9uMXEkzJ1LDaDUU9P3vyllGj3nTbCBV8ijbKeIC7dsk8GmoAsyw5VFG5RJgoLuQXaSTlYIzi/Glf4aaXK/cR5vFdyhbsS9cvhp1qJAgk6+gMD+zt3dLLjWeafeqd1h1j5mzK3wDE3RvbbYJ7g4YwocuESDj6EYBPtJ8LC0wM7nZOWkqVKI7EqN3W3hqttjp/Cl12uI+reQIDAQAB"
+}

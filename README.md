@@ -1,0 +1,86 @@
+# Video Grabber
+
+A Chrome extension that saves videos from websites as MP4 files. It does two things:
+
+- It puts a download button on every video on a page.
+- It lists every video file and stream the page loads. Click the extension icon to see the list.
+
+## Install the extension
+
+1. Download or clone this repository.
+2. In Chrome, open `chrome://extensions`.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose this folder (the one with `manifest.json` in it).
+
+The extension's ID is always `ohodmjfopohldgkgfofkbdjhfhnmnoag`, because `manifest.json` contains a fixed key. The helper below relies on that ID.
+
+## Install the MP4 helper (recommended, Windows)
+
+The extension works on its own, but it can only save plain video files and simple, unencrypted HLS streams. The helper uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) to handle every other format and to always save as MP4.
+
+1. Install Python 3, yt-dlp and ffmpeg:
+
+   ```powershell
+   winget install Python.Python.3.13
+   ```
+
+   ```powershell
+   winget install yt-dlp
+   ```
+
+   ```powershell
+   winget install Gyan.FFmpeg
+   ```
+
+2. Register the helper with Chrome:
+
+   ```powershell
+   python helper\install.py
+   ```
+
+   The script tells you whether it found yt-dlp and ffmpeg.
+
+3. Restart Chrome, then reload the extension on `chrome://extensions`.
+
+To uninstall the helper, run `python helper\install.py --remove`.
+
+If you move this folder later, run `install.py` again, because it saves the folder's path.
+
+## Use it
+
+- **On a video:** click the red **⬇ Download** button in the video's top-right corner.
+- **From the toolbar:** click the Video Grabber icon. You'll see the videos the current tab has loaded. Click **Download** next to the one you want.
+- A download tab opens and shows progress. With the helper installed, the file goes to your `Downloads` folder as MP4 and you can open its folder from the tab. Closing the tab cancels the download.
+- For a stream the extension can't save by itself, the popup can copy a yt-dlp command for you to paste into a terminal.
+
+Tip: start playing the video before you open the popup, so the page has loaded its stream.
+
+## Limits
+
+- DRM-protected video (most paid streaming services) can't be saved.
+- Without the helper, encrypted HLS streams and streams with separate audio can't be saved.
+- The helper installer is Windows-only (it writes Chrome's registry key).
+
+## Run the tests
+
+```powershell
+npm test
+```
+
+```powershell
+python -m unittest helper/test_host.py
+```
+
+## Files
+
+| File | What it does |
+|------|--------------|
+| `manifest.json` | Extension manifest (Manifest V3) |
+| `content.js` | Adds the button on videos |
+| `background.js` | Watches network requests for videos and opens download tabs |
+| `popup.html`, `popup.js` | The toolbar popup with the video list |
+| `download.html`, `download.js` | The download tab |
+| `classify.js`, `hls.js` | Find video URLs and read HLS playlists |
+| `vendor/mux.min.js` | [mux.js](https://github.com/videojs/mux.js), turns HLS segments into MP4 in the browser |
+| `helper/host.py` | The native helper that runs yt-dlp |
+| `helper/install.py` | Registers the helper with Chrome |
