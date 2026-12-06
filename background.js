@@ -38,7 +38,11 @@ chrome.webRequest.onResponseStarted.addListener(
 chrome.tabs.onUpdated.addListener((tabId, info) => {
   if (info.status === 'loading') chrome.storage.session.remove([key(tabId), thumbKey(tabId)]);
 });
-chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([key(tabId), thumbKey(tabId)]));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove([key(tabId), thumbKey(tabId)]);
+  // A closed download tab's Referer/Origin rule (download.js) is no longer needed.
+  chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] }).catch(() => {});
+});
 
 async function start(item, tab) {
   const name = safeName(tab.title);

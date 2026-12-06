@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Video Grabber",
-  "version": "1.2",
+  "version": "1.3",
   "description": "Download videos from any site as MP4: a button on every video, plus a list of everything the page loads.",
   "permissions": [
     "webRequest",
     "downloads",
     "storage",
     "clipboardWrite",
-    "nativeMessaging"
+    "nativeMessaging",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "<all_urls>"

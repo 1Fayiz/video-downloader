@@ -70,6 +70,7 @@ More details:
 | "yt-dlp was not found" | Install yt-dlp (`winget install yt-dlp`), then restart Chrome. |
 | "This video needs the MP4 helper" | Run `python helper\install.py`, restart Chrome and reload the extension. If you moved this folder, run it again. |
 | The video list is empty | Reload the page (pages opened before you installed the extension aren't scanned), then start playing the video. |
+| "refused the download (HTTP 403)" | The video link has expired. Reload the video page, press play, and download again. |
 | "This video plays in an embedded player" | Use **Copy yt-dlp** in the popup and run the command in a terminal, or install the MP4 helper. |
 | The download fails on a streaming service | The video is probably DRM-protected, which can't be saved (see Limits). |
 
@@ -82,6 +83,7 @@ More details:
 | `storage` | Keep each tab's video list while the browser session lasts |
 | `clipboardWrite` | Copy the yt-dlp command from the popup |
 | `nativeMessaging` | Talk to the MP4 helper |
+| `declarativeNetRequestWithHostAccess` | Send the video site as Referer/Origin on the download tab's requests, as the site's own player does. Many video CDNs refuse requests without them. |
 
 The extension sends nothing to any server of its own. Only this extension's ID can start the helper, and the helper only downloads `http`/`https` URLs.
 

@@ -30,8 +30,37 @@ if (thumbUrl.startsWith('https://')) {
 
 async function load(url) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+  if (r.status === 401 || r.status === 403) {
+    throw new Error(`${new URL(url).hostname} refused the download (HTTP ${r.status}). The link may have expired: reload the video page, press play, and try again.`);
+  }
+  if (!r.ok) throw new Error(`HTTP ${r.status} from ${new URL(url).hostname}`);
   return r;
+}
+
+// Video CDNs (Skool, Mux and others) only answer requests that look like they come from the site's own player,
+// which sends the site as Referer and Origin. This tab's requests get the same headers through a session rule,
+// removed again when the tab closes (see background.js).
+async function sendAsPage() {
+  const ref = params.get('referer') || '';
+  if (!/^https?:\/\//.test(ref)) return;
+  const tab = await chrome.tabs.getCurrent();
+  if (!tab) return;
+  const origin = new URL(ref).origin;
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [tab.id],
+    addRules: [{
+      id: tab.id,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          { header: 'referer', operation: 'set', value: origin + '/' },
+          { header: 'origin', operation: 'set', value: origin },
+        ],
+      },
+      condition: { tabIds: [tab.id], resourceTypes: ['xmlhttprequest'] },
+    }],
+  });
 }
 
 async function getMedia(url) {
@@ -94,7 +123,10 @@ function helperMode() {
 let helper = null;
 try { helper = await chrome.runtime.sendNativeMessage(HOST, { action: 'ping' }); } catch { /* helper not installed */ }
 if (helper?.ytdlp) helperMode();
-else if (kind === 'hls') await browserMode();
+else if (kind === 'hls') {
+  try { await sendAsPage(); } catch (e) { console.warn('Could not set Referer/Origin:', e); }
+  await browserMode();
+}
 else if (kind === 'embed') status('This video plays in an embedded player (Vimeo, Loom, YouTube…). Use "Copy yt-dlp" in the popup and run it in Terminal, or install the MP4 helper.', 'err');
 else status(`This ${kind === 'dash' ? 'DASH stream' : 'video'} needs the MP4 helper. Run "python helper/install.py" once, then restart Chrome.`, 'err');
 
