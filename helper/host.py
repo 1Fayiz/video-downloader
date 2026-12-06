@@ -51,7 +51,17 @@ def build_cmd(ytdlp, ffmpeg, req, out_dir):
         cmd += ["--ffmpeg-location", ffmpeg]
     if re.match(r"^https?://", req.get("referer") or ""):
         cmd += ["--referer", req["referer"]]
+    if is_signed_playlist(url):
+        # Signed CDNs (Loom's CloudFront) sign only the playlist URL; their player copies the query onto every
+        # link in it. Tell yt-dlp to do the same, or those links get HTTP 403.
+        cmd += ["--extractor-args", "generic:fragment_query;variant_query"]
     return cmd + ["--", url]  # "--" so a URL can never be read as an option
+
+
+def is_signed_playlist(url):
+    """An HLS/DASH playlist URL that carries a query (signature or token) its links may need."""
+    path, _, query = url.partition("?")
+    return bool(query) and path.lower().endswith((".m3u8", ".mpd"))
 
 
 def parse_line(line):

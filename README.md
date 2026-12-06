@@ -60,6 +60,7 @@ More details:
 - The number on the toolbar icon is how many videos the current tab has loaded.
 - The list is per tab and is cleared when the page reloads or you navigate away.
 - Videos found before you press play are listed too: Mux streams (from the player's thumbnail) as **Stream**, and embedded Vimeo, Loom, YouTube, Wistia and Bunny players as **Player**. A Player needs the MP4 helper, or use **Copy yt-dlp**.
+- Videos in embedded players, like a Loom video inside a Skool lesson, download too once you press play. The extension sends what the player sends: its own site as Referer/Origin, and the playlist's signature on every link (Loom signs only the playlist).
 - Plain `.mp4` files are saved straight to `Downloads` by Chrome. HLS streams are downloaded and joined into an MP4 by the extension itself. With the helper installed, everything else goes through yt-dlp and is converted to MP4.
 
 ## Troubleshooting

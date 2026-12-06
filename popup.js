@@ -43,7 +43,9 @@ function copyButton(m) {
   // Fallback for streams: a command to run by hand in a terminal.
   const b = el('<button>Copy yt-dlp</button>');
   b.onclick = async () => {
-    await navigator.clipboard.writeText(`yt-dlp --referer "${tab.url}" -o "${title}.%(ext)s" "${m.url}"`);
+    // Signed playlists (Loom) need their query copied onto every link in them, as the site's player does.
+    const signed = /\.(m3u8|mpd)\?/i.test(m.url) ? ' --extractor-args "generic:fragment_query;variant_query"' : '';
+    await navigator.clipboard.writeText(`yt-dlp --referer "${m.initiator ? m.initiator + '/' : tab.url}"${signed} -o "${title}.%(ext)s" "${m.url}"`);
     b.textContent = '✓ Copied';
   };
   return b;

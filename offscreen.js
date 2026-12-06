@@ -23,38 +23,63 @@ async function grab(id, url) {
   running.set(id, ctl);
   const allowed = new Set([new URL(url).hostname]); // background.js already set Referer/Origin for this host
 
-  async function load(u) {
+  // Signed CDNs like Loom's (CloudFront) put the signature only on the playlist's own URL, and their player copies
+  // that query onto every link in the playlist. A link without its own query that gets refused is retried with its
+  // playlist's query; once that works, the rest of this download gets the query up front.
+  let inheritQuery = false;
+  const withParentQuery = (u, parent) => {
+    if (!parent) return null;
+    const c = new URL(u), p = new URL(parent);
+    if (c.search || !p.search) return null;
+    c.search = p.search;
+    return c.href;
+  };
+
+  // Returns the response; response.url is where it came from (with any added query, after redirects).
+  async function load(u, parent) {
+    let alt = withParentQuery(u, parent);
+    if (alt && inheritQuery) { u = alt; alt = null; }
     const host = new URL(u).hostname;
     if (!allowed.has(host)) {
       allowed.add(host);
       const r = await send({ type: 'job-hosts', id, hosts: [host] });
       if (!r?.ok) throw new Error(r?.error || 'Could not prepare the download.');
     }
-    const r = await fetch(u, { signal: ctl.signal });
+    let r = await fetch(u, { signal: ctl.signal });
+    if ((r.status === 401 || r.status === 403) && alt) {
+      const retry = await fetch(alt, { signal: ctl.signal });
+      if (retry.ok) { inheritQuery = true; r = retry; }
+    }
     if (r.status === 401 || r.status === 403) {
       throw new Error(`${host} refused the download (HTTP ${r.status}). The link may have expired: reload the video page, press play, and try again.`);
     }
     if (!r.ok) throw new Error(`HTTP ${r.status} from ${host}`);
     return r;
   }
-  async function fetchBytes(u) {
+  async function fetchBytes(u, parent) {
     for (let attempt = 1; ; attempt++) {
-      try { return await (await load(u)).arrayBuffer(); }
+      try { return await (await load(u, parent)).arrayBuffer(); }
       catch (e) { if (attempt === 3 || ctl.signal.aborted) throw e; }
     }
   }
-  const playlist = async (u) => parsePlaylist(await (await load(u)).text(), u);
+  // Links in a playlist are relative to where it was actually served from (after redirects, with its query).
+  async function playlist(u, parent) {
+    const r = await load(u, parent);
+    const pl = parsePlaylist(await r.text(), r.url || u);
+    pl.url = r.url || u;
+    return pl;
+  }
 
   // Fetches every task's bytes, 6 ahead, and hands them to use() in task order. Reports progress as it goes.
   async function fetchAll(tasks, use) {
     const startedAt = Date.now();
     let bytes = 0, lastReport = 0;
-    const inflight = tasks.slice(0, 6).map((t) => fetchBytes(t.url));
+    const inflight = tasks.slice(0, 6).map((t) => fetchBytes(t.url, t.parent));
     inflight.forEach((p) => p.catch(() => {}));
     for (let i = 0, next = 6; i < tasks.length; i++) {
       const buf = await inflight[i];
       inflight[i] = null;
-      if (next < tasks.length) { const p = fetchBytes(tasks[next++].url); p.catch(() => {}); inflight.push(p); }
+      if (next < tasks.length) { const t = tasks[next++]; const p = fetchBytes(t.url, t.parent); p.catch(() => {}); inflight.push(p); }
       use(tasks[i], new Uint8Array(buf));
       bytes += buf.byteLength;
       if (Date.now() - lastReport > 400 || i === tasks.length - 1) {
@@ -75,13 +100,15 @@ async function grab(id, url) {
   try {
     report(id, { state: 'downloading', percent: 0 });
     let video = await playlist(url);
-    let audioUrl = null;
+    let audio = null;
     if (video.variants.length) {
-      const best = video.variants.sort((a, b) => b.bandwidth - a.bandwidth)[0];
-      audioUrl = audioFor(video, best); // sites like Skool (Mux) send audio as its own stream
-      video = await playlist(best.url);
+      const master = video;
+      const best = master.variants.sort((a, b) => b.bandwidth - a.bandwidth)[0];
+      video = await playlist(best.url, master.url);
+      const audioUrl = audioFor(master, best); // Skool (Mux) and Loom send audio as its own stream
+      if (audioUrl) audio = await playlist(audioUrl, master.url);
     }
-    const streams = audioUrl ? [video, await playlist(audioUrl)] : [video];
+    const streams = audio ? [video, audio] : [video];
     for (const pl of streams) {
       if (pl.encrypted) throw new Error('This stream is encrypted, so it can\'t be saved here. Try "Copy yt-dlp".');
       if (pl.byteRange) throw new Error('This stream uses byte ranges, which can\'t be saved here yet. Try "Copy yt-dlp".');
@@ -110,8 +137,8 @@ async function grab(id, url) {
     }
     // Download the streams side by side, so progress covers all of them and none waits for another.
     const tasks = tracks.flatMap((t, n) => [
-      ...(t.pl.init ? [{ n, url: t.pl.init, init: true, at: -1 }] : []),
-      ...t.pl.segments.map((u, i) => ({ n, url: u, at: i / t.pl.segments.length })),
+      ...(t.pl.init ? [{ n, url: t.pl.init, parent: t.pl.url, init: true, at: -1 }] : []),
+      ...t.pl.segments.map((u, i) => ({ n, url: u, parent: t.pl.url, at: i / t.pl.segments.length })),
     ]).sort((a, b) => a.at - b.at);
     await fetchAll(tasks, (task, buf) => {
       const t = tracks[task.n];

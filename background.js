@@ -32,7 +32,9 @@ chrome.webRequest.onResponseStarted.addListener(
     if (!kind) return;
     // Range responses report the chunk length; the full size is after the slash in content-range.
     const size = +(h['content-range']?.split('/')[1] || h['content-length'] || 0);
-    queue = queue.then(() => add(d.tabId, { url: d.url, kind, size })).catch(console.error);
+    // initiator: the site of the frame that asked for it (an embedded Loom or Vimeo player has its own).
+    const initiator = /^https?:\/\//.test(d.initiator || '') ? d.initiator : undefined;
+    queue = queue.then(() => add(d.tabId, { url: d.url, kind, size, initiator })).catch(console.error);
   },
   { urls: ['<all_urls>'] },
   ['responseHeaders']
@@ -125,7 +127,9 @@ async function start(item, tab) {
   const ext = new URL(item.url).pathname.match(/\.\w+$/)?.[0]?.toLowerCase();
   const thumb = (await chrome.storage.session.get(thumbKey(tab.id)))[thumbKey(tab.id)] || '';
   const id = (Date.now() % 2e9) + 1; // also the Referer rule's id
-  const job = { id, name, thumb, url: item.url, kind: item.kind, referer: tab.url || '', state: 'starting', percent: 0, started: Date.now() };
+  // The CDN expects the site of the player that requested the stream: the page itself, or an embedded player's site.
+  const referer = item.initiator ? item.initiator + '/' : tab.url || '';
+  const job = { id, name, thumb, url: item.url, kind: item.kind, referer, state: 'starting', percent: 0, started: Date.now() };
 
   if (item.kind === 'file' && ext === '.mp4') {
     // Already MP4: Chrome saves it, and the popup reads its progress from chrome.downloads.
@@ -143,7 +147,7 @@ async function start(item, tab) {
       else if (m.type === 'error') updateJob(id, { state: 'error', error: m.error });
     });
     port.onDisconnect.addListener(() => updateJob(id, { state: 'error', error: 'The helper stopped. ' + (chrome.runtime.lastError?.message || '') }));
-    port.postMessage({ action: 'download', url: item.url, name, referer: tab.url });
+    port.postMessage({ action: 'download', url: item.url, name, referer });
     return;
   }
   if (item.kind === 'hls') {

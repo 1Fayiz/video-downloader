@@ -19,6 +19,12 @@ class HostTest(unittest.TestCase):
         self.assertIn("A_ B_.%(ext)s", cmd)
         self.assertEqual(cmd[cmd.index("--referer") + 1], "https://site/")
 
+    def test_signed_playlist_passes_query(self):
+        signed = build_cmd("y", None, {"url": "https://luna.loom.com/id/x/resource/hls/playlist.m3u8?Policy=p&Signature=s&Key-Pair-Id=k"}, Path("."))
+        self.assertEqual(signed[signed.index("--extractor-args") + 1], "generic:fragment_query;variant_query")
+        self.assertNotIn("--extractor-args", build_cmd("y", None, {"url": "https://a/b.m3u8"}, Path(".")))
+        self.assertNotIn("--extractor-args", build_cmd("y", None, {"url": "https://a/video.mp4?token=t"}, Path(".")))
+
     def test_rejects_non_http(self):
         with self.assertRaises(ValueError):
             build_cmd("yt-dlp", None, {"url": "--exec=calc"}, Path("."))
