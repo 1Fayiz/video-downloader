@@ -53,12 +53,13 @@ If you move this folder later, run `install.py` again, because it saves the fold
 - A download tab opens and shows progress. With the helper installed, the file goes to your `Downloads` folder as MP4 and you can open its folder from the tab. Closing the tab cancels the download.
 - For a stream the extension can't save by itself, the popup can copy a yt-dlp command for you to paste into a terminal.
 
-Tip: start playing the video before you open the popup, so the page has loaded its stream.
+Tip: most videos show up as soon as the page loads, but some players only load their stream after you press play. If the list is empty, start playing the video, then open the popup again.
 
 More details:
 
 - The number on the toolbar icon is how many videos the current tab has loaded.
 - The list is per tab and is cleared when the page reloads or you navigate away.
+- Videos found before you press play are listed too: Mux streams (from the player's thumbnail) as **Stream**, and embedded Vimeo, Loom, YouTube, Wistia and Bunny players as **Player**. A Player needs the MP4 helper, or use **Copy yt-dlp**.
 - Plain `.mp4` files are saved straight to `Downloads` by Chrome. Everything else (other file types, HLS and DASH streams) goes through the download tab, which converts it to MP4.
 
 ## Troubleshooting
@@ -68,7 +69,8 @@ More details:
 | "No video found yet. Press play first." | Play the video for a few seconds, then click the button again. |
 | "yt-dlp was not found" | Install yt-dlp (`winget install yt-dlp`), then restart Chrome. |
 | "This video needs the MP4 helper" | Run `python helper\install.py`, restart Chrome and reload the extension. If you moved this folder, run it again. |
-| The video list is empty | Reload the page and start playing the video. Some sites load video only after you press play. |
+| The video list is empty | Reload the page (pages opened before you installed the extension aren't scanned), then start playing the video. |
+| "This video plays in an embedded player" | Use **Copy yt-dlp** in the popup and run the command in a terminal, or install the MP4 helper. |
 | The download fails on a streaming service | The video is probably DRM-protected, which can't be saved (see Limits). |
 
 ## Permissions and privacy

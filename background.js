@@ -1,4 +1,4 @@
-import { classify, pickBest, safeName } from './classify.js';
+import { classify, fromPage, pickBest, safeName } from './classify.js';
 
 const key = (tabId) => 'tab' + tabId;
 const thumbKey = (tabId) => 'thumb' + tabId;
@@ -7,7 +7,14 @@ let queue = Promise.resolve(); // serialize read-modify-write so parallel reques
 
 async function add(tabId, item) {
   const list = await getList(tabId);
-  if (list.some((m) => m.url === item.url)) return;
+  const path = (u) => u.split(/[?#]/)[0];
+  // Exact URL match, or the same stream as a guess from the page (the guess has no token yet).
+  const same = list.findIndex((m) => m.url === item.url || ((m.guess || item.guess) && path(m.url) === path(item.url)));
+  if (same >= 0) {
+    // A URL the player really requested beats one guessed from the page (it carries any token).
+    if (item.guess || !list[same].guess) return;
+    list.splice(same, 1);
+  }
   list.push(item);
   await chrome.storage.session.set({ [key(tabId)]: list });
   chrome.action.setBadgeBackgroundColor({ tabId, color: '#e8445a' });
@@ -49,6 +56,16 @@ async function start(item, tab) {
 // From the popup: {type:'start', item, tabId}. From the on-video button: {type:'video', src}.
 // From the content script: {type:'thumb', url, poster} — a preview image for the cards.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.type === 'page-media') {
+    // From the content script: thumbnails, player attributes and iframes, found before playback starts.
+    const tabId = sender.tab?.id;
+    if (tabId == null || !Array.isArray(msg.urls)) return;
+    for (const u of msg.urls.slice(0, 50)) {
+      const item = fromPage(String(u));
+      if (item) queue = queue.then(() => add(tabId, item)).catch(console.error);
+    }
+    return;
+  }
   if (msg.type === 'thumb') {
     const tabId = sender.tab?.id;
     if (tabId == null || !/^https:\/\//.test(msg.url || '')) return;

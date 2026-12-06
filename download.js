@@ -95,6 +95,7 @@ let helper = null;
 try { helper = await chrome.runtime.sendNativeMessage(HOST, { action: 'ping' }); } catch { /* helper not installed */ }
 if (helper?.ytdlp) helperMode();
 else if (kind === 'hls') await browserMode();
+else if (kind === 'embed') status('This video plays in an embedded player (Vimeo, Loom, YouTube…). Use "Copy yt-dlp" in the popup and run it in Terminal, or install the MP4 helper.', 'err');
 else status(`This ${kind === 'dash' ? 'DASH stream' : 'video'} needs the MP4 helper. Run "python helper/install.py" once, then restart Chrome.`, 'err');
 
 // Fallback without the helper: HLS only, remuxed to MP4 in the browser.

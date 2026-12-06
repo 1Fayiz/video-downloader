@@ -7,7 +7,7 @@ const thumb = store['thumb' + tab.id];
 const title = safeName(tab.title);
 const mb = (n) => (!n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB');
 const host = (u) => new URL(u).hostname.replace(/^www\./, '');
-const KIND = { hls: 'Stream', file: 'File', dash: 'DASH' };
+const KIND = { hls: 'Stream', file: 'File', dash: 'DASH', embed: 'Player' };
 const $ = (sel, root = document) => root.querySelector(sel);
 
 function el(html) {
@@ -53,8 +53,8 @@ if (list.length) {
 }
 
 // Streams first (they're the whole lecture), then files biggest first.
-const rank = { hls: 0, file: 1, dash: 2 };
-const [best, ...rest] = list.sort((a, b) => rank[a.kind] - rank[b.kind] || b.size - a.size);
+const rank = { hls: 0, file: 1, dash: 2, embed: 3 };
+const [best, ...rest] = list.sort((a, b) => rank[a.kind] - rank[b.kind] || !!a.guess - !!b.guess || b.size - a.size);
 
 if (best) {
   const hero = el(`<article class="hero">

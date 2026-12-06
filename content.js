@@ -69,7 +69,32 @@
     catch { /* malformed og:image or extension reloaded */ }
   }
 
-  setInterval(() => { place(); sendThumb(); }, 1000); // catches videos added later and layout changes
+  // Players like Mux, Vimeo, Loom and YouTube load their stream only after you press play.
+  // Their thumbnails, attributes and iframes are on the page earlier; the background decides which are videos.
+  const seenMedia = new Set();
+  let seenOn = location.href;
+  function sendPageMedia() {
+    // Sites like Skool switch lessons without reloading, and the tab's list is cleared then: send everything again.
+    if (location.href !== seenOn) { seenOn = location.href; seenMedia.clear(); }
+    const urls = [];
+    for (const e of document.querySelectorAll('img[src*="mux.com"], video[poster*="mux.com"], source[src*="mux.com"]')) urls.push(e.src || e.poster);
+    for (const e of document.querySelectorAll('[style*="image.mux.com"]')) {
+      for (const m of e.getAttribute('style').matchAll(/url\(["']?([^"')]+)/g)) urls.push(m[1]);
+    }
+    for (const e of document.querySelectorAll('mux-player[playback-id], mux-video[playback-id]')) {
+      const token = e.getAttribute('playback-token');
+      urls.push(`https://stream.mux.com/${e.getAttribute('playback-id')}.m3u8` + (token ? `?token=${token}` : ''));
+    }
+    for (const f of document.querySelectorAll('iframe[src]')) urls.push(f.src);
+    const fresh = urls.filter((u) => u && !seenMedia.has(u));
+    if (!fresh.length) return;
+    fresh.forEach((u) => seenMedia.add(u));
+    try { chrome.runtime.sendMessage({ type: 'page-media', urls: fresh }).catch(() => {}); }
+    catch { /* extension reloaded */ }
+  }
+
+  setInterval(() => { place(); sendThumb(); sendPageMedia(); }, 1000); // catches videos added later and layout changes
   place();
   sendThumb();
+  sendPageMedia();
 })();

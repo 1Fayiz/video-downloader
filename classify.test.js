@@ -26,3 +26,17 @@ assert.equal(safeName('Start Here: Sales | $100M?'), 'Start Here_ Sales _ $100M_
 assert.equal(safeName(''), 'video');
 assert.equal(safeName('a\\b'), 'a_b');
 console.log('pickBest/safeName: all tests passed');
+
+import { fromPage } from './classify.js';
+assert.deepEqual(fromPage('https://image.mux.com/AbC123xyz/thumbnail.webp?time=3'), { url: 'https://stream.mux.com/AbC123xyz.m3u8', kind: 'hls', size: 0, guess: true });
+assert.equal(fromPage('https://image.mux.com/AbC123xyz/thumbnail.jpg?token=eyJ'), null);
+assert.equal(fromPage('https://stream.mux.com/AbC123xyz.m3u8?token=t').kind, 'hls');
+assert.equal(fromPage('https://player.vimeo.com/video/123456?h=abc').kind, 'embed');
+assert.equal(fromPage('https://www.loom.com/embed/0a1b2c').kind, 'embed');
+assert.equal(fromPage('https://www.youtube.com/embed/dQw4w9WgXcQ').kind, 'embed');
+assert.equal(fromPage('https://iframe.mediadelivery.net/embed/1/abc').kind, 'embed');
+assert.equal(fromPage('https://js.stripe.com/v3/embed/x'), null);
+assert.equal(fromPage('https://www.youtube.com/watch?v=x'), null);
+assert.equal(fromPage('http://player.vimeo.com/video/1'), null);
+assert.equal(fromPage('not a url'), null);
+console.log('fromPage: all tests passed');
