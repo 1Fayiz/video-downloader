@@ -55,6 +55,34 @@ If you move this folder later, run `install.py` again, because it saves the fold
 
 Tip: start playing the video before you open the popup, so the page has loaded its stream.
 
+More details:
+
+- The number on the toolbar icon is how many videos the current tab has loaded.
+- The list is per tab and is cleared when the page reloads or you navigate away.
+- Plain `.mp4` files are saved straight to `Downloads` by Chrome. Everything else (other file types, HLS and DASH streams) goes through the download tab, which converts it to MP4.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| "No video found yet. Press play first." | Play the video for a few seconds, then click the button again. |
+| "yt-dlp was not found" | Install yt-dlp (`winget install yt-dlp`), then restart Chrome. |
+| "This video needs the MP4 helper" | Run `python helper\install.py`, restart Chrome and reload the extension. If you moved this folder, run it again. |
+| The video list is empty | Reload the page and start playing the video. Some sites load video only after you press play. |
+| The download fails on a streaming service | The video is probably DRM-protected, which can't be saved (see Limits). |
+
+## Permissions and privacy
+
+| Permission | Why |
+|------------|-----|
+| `webRequest`, `<all_urls>` | See which video files and streams a page loads |
+| `downloads` | Save files to your `Downloads` folder |
+| `storage` | Keep each tab's video list while the browser session lasts |
+| `clipboardWrite` | Copy the yt-dlp command from the popup |
+| `nativeMessaging` | Talk to the MP4 helper |
+
+The extension sends nothing to any server of its own. Only this extension's ID can start the helper, and the helper only downloads `http`/`https` URLs.
+
 ## Limits
 
 - DRM-protected video (most paid streaming services) can't be saved.
