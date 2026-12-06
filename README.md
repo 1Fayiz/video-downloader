@@ -16,7 +16,7 @@ The extension's ID is always `ohodmjfopohldgkgfofkbdjhfhnmnoag`, because `manife
 
 ## Install the MP4 helper (recommended, Windows)
 
-The extension works on its own, but it can only save plain video files and simple, unencrypted HLS streams. The helper uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) to handle every other format and to always save as MP4.
+The extension works on its own, but it can only save plain video files and unencrypted HLS streams (including streams that send audio separately, like Skool's). The helper uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/) to handle every other format and to always save as MP4.
 
 1. Install Python 3, yt-dlp and ffmpeg:
 
@@ -91,7 +91,7 @@ The extension sends nothing to any server of its own. Only this extension's ID c
 ## Limits
 
 - DRM-protected video (most paid streaming services) can't be saved.
-- Without the helper, encrypted HLS streams and streams with separate audio can't be saved.
+- Without the helper, encrypted HLS streams, DASH streams and embedded players (Vimeo, Loom, YouTube…) can't be saved.
 - The helper installer is Windows-only (it writes Chrome's registry key).
 
 ## Run the tests
@@ -112,7 +112,8 @@ python -m unittest helper/test_host.py
 | `content.js` | Adds the button on videos |
 | `background.js` | Watches network requests for videos and runs the downloads |
 | `popup.html`, `popup.js` | The toolbar popup with the video list |
-| `offscreen.html`, `offscreen.js` | Hidden page that downloads HLS streams and joins them into an MP4 |
+| `offscreen.html`, `offscreen.js` | Hidden page that downloads HLS streams (and their separate audio) |
+| `mp4join.js` | Builds one MP4 from the downloaded stream(s): joins separate video and audio, keeps them in sync, writes durations QuickTime can read |
 | `classify.js`, `hls.js` | Find video URLs and read HLS playlists |
 | `vendor/mux.min.js` | [mux.js](https://github.com/videojs/mux.js), turns HLS segments into MP4 in the browser |
 | `helper/host.py` | The native helper that runs yt-dlp |

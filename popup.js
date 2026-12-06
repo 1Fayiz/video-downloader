@@ -30,9 +30,11 @@ function downloadButton(m, label) {
   b.onclick = async () => {
     b.disabled = true;
     const r = await chrome.runtime.sendMessage({ type: 'start', item: m, tabId: tab.id });
-    b.textContent = r.ok ? '✓ Downloading' : r.error;
+    b.textContent = r.ok ? '✓ Started' : r.error;
     b.title = r.ok ? '' : r.error;
     if (r.ok) document.querySelector('#jobs')?.scrollIntoView({ behavior: 'smooth' });
+    // Progress and errors show under Downloads; the button goes back to normal so it can be used again.
+    setTimeout(() => { b.textContent = label; b.title = ''; b.disabled = false; }, r.ok ? 2000 : 6000);
   };
   return b;
 }
@@ -55,7 +57,8 @@ if (list.length) {
 
 // Streams first (they're the whole lecture), then files biggest first.
 const rank = { hls: 0, file: 1, dash: 2, embed: 3 };
-const [best, ...rest] = list.sort((a, b) => rank[a.kind] - rank[b.kind] || !!a.guess - !!b.guess || b.size - a.size);
+// Streams keep the order they were found in: players load the main playlist (the one with audio) first.
+const [best, ...rest] = list.sort((a, b) => rank[a.kind] - rank[b.kind] || !!a.guess - !!b.guess || (a.kind === 'file' ? b.size - a.size : 0));
 
 if (best) {
   const hero = el(`<article class="hero">

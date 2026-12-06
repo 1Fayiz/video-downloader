@@ -1,7 +1,8 @@
-// Downloads an HLS stream and joins it into one MP4, then hands a blob: URL to background.js to save.
+// Downloads an HLS stream (and its separate audio stream, if any) and joins it into one MP4, then hands a blob: URL to background.js to save.
 // Runs in a hidden offscreen page, so it keeps going after the popup closes. Progress goes to background.js,
 // which stores it for the popup.
-import { parsePlaylist } from './hls.js';
+import { audioFor, parsePlaylist } from './hls.js';
+import { joinTracks } from './mp4join.js';
 
 const running = new Map(); // job id -> AbortController
 const files = new Map(); // job id -> blob: URL, kept until Chrome has saved it
@@ -42,57 +43,51 @@ async function grab(id, url) {
       catch (e) { if (attempt === 3 || ctl.signal.aborted) throw e; }
     }
   }
+  const playlist = async (u) => parsePlaylist(await (await load(u)).text(), u);
 
-  try {
-    report(id, { state: 'downloading', percent: 0 });
-    let pl = parsePlaylist(await (await load(url)).text(), url);
-    if (pl.variants.length) {
-      if (pl.separateAudio) throw new Error('This stream keeps its audio separate. Use "Copy yt-dlp" instead.');
-      const best = pl.variants.sort((a, b) => b.bandwidth - a.bandwidth)[0];
-      pl = parsePlaylist(await (await load(best.url)).text(), best.url);
-    }
-    if (pl.encrypted) throw new Error('This stream is encrypted, so it can\'t be saved here. Try "Copy yt-dlp".');
-    if (!pl.segments.length) throw new Error('The playlist has no video segments.');
-
-    // fMP4 segments already join into a valid .mp4; MPEG-TS segments are remuxed (no re-encode) by mux.js.
-    const urls = pl.init ? [pl.init, ...pl.segments] : pl.segments;
-    const parts = [];
-    let add = (buf) => parts.push(new Uint8Array(buf));
-    if (!pl.init) {
-      const tx = new muxjs.mp4.Transmuxer();
-      let wroteInit = false;
-      tx.on('data', (s) => {
-        if (!wroteInit) { parts.push(s.initSegment); wroteInit = true; }
-        parts.push(s.data);
-      });
-      add = (buf) => { tx.push(new Uint8Array(buf)); tx.flush(); };
-    }
-
+  // Fetches every task's bytes, 6 ahead, and hands them to use() in task order. Reports progress as it goes.
+  async function fetchAll(tasks, use) {
     const startedAt = Date.now();
     let bytes = 0, lastReport = 0;
-    // Fetch 6 segments ahead but add them in order.
-    const inflight = urls.slice(0, 6).map(fetchBytes);
+    const inflight = tasks.slice(0, 6).map((t) => fetchBytes(t.url));
     inflight.forEach((p) => p.catch(() => {}));
-    for (let i = 0, next = 6; i < urls.length; i++) {
+    for (let i = 0, next = 6; i < tasks.length; i++) {
       const buf = await inflight[i];
       inflight[i] = null;
-      if (next < urls.length) { const p = fetchBytes(urls[next++]); p.catch(() => {}); inflight.push(p); }
-      add(buf);
+      if (next < tasks.length) { const p = fetchBytes(tasks[next++].url); p.catch(() => {}); inflight.push(p); }
+      use(tasks[i], new Uint8Array(buf));
       bytes += buf.byteLength;
-      if (Date.now() - lastReport > 400 || i === urls.length - 1) {
+      if (Date.now() - lastReport > 400 || i === tasks.length - 1) {
         lastReport = Date.now();
         const secs = Math.max((Date.now() - startedAt) / 1000, 0.5);
-        const left = Math.round((secs / (i + 1)) * (urls.length - i - 1));
+        const left = Math.round((secs / (i + 1)) * (tasks.length - i - 1));
         report(id, {
           state: 'downloading',
-          percent: ((i + 1) / urls.length) * 100,
+          percent: ((i + 1) / tasks.length) * 100,
           size: mb(bytes),
           speed: mb(bytes / secs) + '/s',
           eta: left ? `${Math.floor(left / 60)}m ${left % 60}s` : '',
         });
       }
     }
+  }
 
+  try {
+    report(id, { state: 'downloading', percent: 0 });
+    let video = await playlist(url);
+    let audioUrl = null;
+    if (video.variants.length) {
+      const best = video.variants.sort((a, b) => b.bandwidth - a.bandwidth)[0];
+      audioUrl = audioFor(video, best); // sites like Skool (Mux) send audio as its own stream
+      video = await playlist(best.url);
+    }
+    const streams = audioUrl ? [video, await playlist(audioUrl)] : [video];
+    for (const pl of streams) {
+      if (pl.encrypted) throw new Error('This stream is encrypted, so it can\'t be saved here. Try "Copy yt-dlp".');
+      if (pl.byteRange) throw new Error('This stream uses byte ranges, which can\'t be saved here yet. Try "Copy yt-dlp".');
+      if (!pl.segments.length) throw new Error('The playlist has no video segments.');
+    }
+    const parts = await toMp4(streams);
     const file = URL.createObjectURL(new Blob(parts, { type: 'video/mp4' }));
     files.set(id, file);
     const r = await send({ type: 'job-file', id, url: file });
@@ -101,5 +96,30 @@ async function grab(id, url) {
     if (!ctl.signal.aborted) report(id, { state: 'error', error: e.message });
   } finally {
     running.delete(id);
+  }
+
+  // Turns each stream into fragmented MP4 (mux.js remuxes MPEG-TS or AAC, no re-encode), then builds one MP4
+  // file from them (mp4join.js): one stream, or video and audio as separate streams. Original timestamps are
+  // kept so separate streams stay in sync.
+  async function toMp4(pls) {
+    const tracks = pls.map((pl) => ({ pl, init: null, segments: [], tx: null }));
+    for (const t of tracks) {
+      if (t.pl.init) continue;
+      t.tx = new muxjs.mp4.Transmuxer({ keepOriginalTimestamps: true });
+      t.tx.on('data', (s) => { t.init ||= s.initSegment; t.segments.push(s.data); });
+    }
+    // Download the streams side by side, so progress covers all of them and none waits for another.
+    const tasks = tracks.flatMap((t, n) => [
+      ...(t.pl.init ? [{ n, url: t.pl.init, init: true, at: -1 }] : []),
+      ...t.pl.segments.map((u, i) => ({ n, url: u, at: i / t.pl.segments.length })),
+    ]).sort((a, b) => a.at - b.at);
+    await fetchAll(tasks, (task, buf) => {
+      const t = tracks[task.n];
+      if (task.init) t.init = buf;
+      else if (t.tx) { t.tx.push(buf); t.tx.flush(); }
+      else t.segments.push(buf);
+    });
+    tracks.forEach((t, n) => { if (!t.init) throw new Error(`Couldn't read the ${n ? 'audio' : 'video'} stream.`); });
+    return joinTracks(tracks);
   }
 }
